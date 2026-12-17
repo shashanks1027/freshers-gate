@@ -248,14 +248,21 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/healthz") return send(res, 200, { ok: true });
 
-    // QR image for a pass: /qr/<USN>.<token>.png (used by the sheet's QR column and the download button)
+    // QR image for a pass: /qr/<USN>.<token>.png or .svg, optional ?size=256..2048 (default 1024).
+    // Used by the sheet's QR column, the pass page's download button, and design templates.
     if (req.method === "GET" && p.startsWith("/qr/")) {
-      const m = p.slice(4).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})\.png$/);
+      const m = p.slice(4).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})\.(png|svg)$/);
       const code = m ? `FD26|${m[1]}|${m[2]}` : "";
       if (!code || !byHash.get(sha256(code))) return send(res, 404, { error: "Not found" });
-      const png = await QRCode.toBuffer(code, { type: "png", margin: 2, width: 480, errorCorrectionLevel: "M" });
-      res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex", ...SECURITY });
-      return res.end(png);
+      const size = Math.min(2048, Math.max(256, parseInt(url.searchParams.get("size"), 10) || 1024));
+      const opts = { margin: 2, width: size, errorCorrectionLevel: "M" };
+      const head = { "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex", ...SECURITY };
+      if (m[3] === "svg") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml", ...head });
+        return res.end(await QRCode.toString(code, { ...opts, type: "svg" }));
+      }
+      res.writeHead(200, { "Content-Type": "image/png", ...head });
+      return res.end(await QRCode.toBuffer(code, { ...opts, type: "png" }));
     }
 
     // Participant's own pass page: /p/<USN>.<token>
