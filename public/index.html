@@ -77,6 +77,10 @@ details input,#gate{width:100%;margin-top:8px;padding:10px;border-radius:10px;bo
 .tag.in{background:#1f9d5522;color:light-dark(#137a40,#6fdc9d)}
 .item button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap}
 .item button.go{background:var(--g);color:#fff;border-color:var(--g)}
+.item.no{background:light-dark(#fde8e5,#3a1714);border-left:5px solid var(--coral);padding-left:10px;border-radius:6px}
+.item.no .n b{color:light-dark(#a3170a,#ff9d8f)}
+.tag.no{background:var(--coral);color:#2b0700;font-weight:600}
+.saidno{display:inline-block;margin-top:10px;background:#c62828;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px}
 .empty{color:var(--mut);padding:16px 0}
 footer{color:var(--mut);font-size:14px;padding:0 0 30px}
 footer button{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;padding:0}
@@ -139,6 +143,7 @@ footer button{background:none;border:0;color:var(--mut);text-decoration:underlin
         <button data-f="all" aria-pressed="true">All</button>
         <button data-f="out" aria-pressed="false">Not yet in</button>
         <button data-f="in" aria-pressed="false">Inside</button>
+        <button data-f="no" aria-pressed="false">Said no</button>
       </div>
     </div>
     <input id="q" type="search" placeholder="Search name or USN" autocomplete="off">
@@ -206,11 +211,11 @@ function renderList(){
   const q = $("q").value.trim().toLowerCase();
   const list = [...byUsn.values()]
     .filter(p => !q || p.name.toLowerCase().includes(q) || p.usn.includes(q))
-    .filter(p => filter === "all" || (filter === "in") === inside.has(p.usn))
+    .filter(p => filter === "all" || (filter === "no" ? !p.attending : (filter === "in") === inside.has(p.usn)))
     .sort((a,b) => a.name.localeCompare(b.name));
   $("rows").innerHTML = list.length ? list.map(p => {
     const c = inside.get(p.usn);
-    return `<div class="item"><div class="n"><b>${esc(p.name)}</b><span>${esc(p.usn)}</span></div>` +
+    return `<div class="item${p.attending ? "" : " no"}"><div class="n"><b>${esc(p.name)}</b><span>${esc(p.usn)}${p.attending ? "" : " · said they're not coming"}</span></div>` + (p.attending ? "" : `<span class="tag no">Said no</span>`) +
       (c ? `<span class="tag in">In · ${esc(fmt(c.at))}</span><button data-undo="${esc(p.usn)}">Undo</button>`
          : `<span class="tag">Not in</span><button class="go" data-admit="${esc(p.usn)}">Admit</button>`) + `</div>`;
   }).join("") : `<div class="empty">No one matches.</div>`;
@@ -230,6 +235,7 @@ function showPass(p, how, c){
     return;
   }
   verdict("ok", `<div class="big">Valid pass</div><div class="who">${esc(p.name)}</div><div class="usn">USN ${esc(p.usn)}</div>
+    ${p.attending === false ? `<div class="saidno">Registered as NOT coming</div>` : ""}
     <div class="note">Check the college ID card shows this name and USN, then admit.</div>
     <div class="acts"><button class="primary" id="admitNow">ID matches · Admit</button><button class="ghost" id="reject">ID doesn't match</button></div>`);
   $("admitNow").onclick = () => admit(p, how);

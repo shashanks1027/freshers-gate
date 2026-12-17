@@ -1,38 +1,53 @@
 // Fresher's Day gate: verifies entry-pass QR codes and admits each pass once.
 // Config (environment variables):
-//   DATABASE_URL    Postgres connection string (check-ins are stored here)
+//   DATABASE_URL    Postgres connection string (passes and check-ins are stored here)
 //   GATE_PIN        PIN volunteers type to unlock the scanner
 //   SESSION_SECRET  random string used to sign login cookies
-//   PASSES_JSON     {"<sha256 of QR text>": {"name": "...", "usn": "..."}, ...}
-// Participant data lives only in PASSES_JSON, never in this repository.
+//   SYNC_KEY        shared secret the Google Sheet script sends with /api/sync
+//   PASSES_JSON     optional first-boot seed: {"<sha256 of QR text>": {"name": "...", "usn": "..."}}
+// The participant list comes from the registration Google Sheet (see apps-script/Code.gs);
+// no participant data is stored in this repository.
 
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { Pool } = require("pg");
+const QRCode = require("qrcode");
 
 const PORT = process.env.PORT || 3000;
 const PIN = process.env.GATE_PIN || "";
 const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+const SYNC_KEY = process.env.SYNC_KEY || "";
 const SESSION_HOURS = 18;
+const CODE_RE = /^FD26\|([A-Za-z0-9]{1,20})\|([A-Za-z0-9_-]{16,64})$/;
 
 if (!PIN) console.warn("GATE_PIN is not set: nobody can log in.");
+if (!SYNC_KEY) console.warn("SYNC_KEY is not set: the sheet cannot sync.");
 
-// ---- passes -------------------------------------------------------------
-const byHash = new Map();
-const byUsn = new Map();
-try {
-  const raw = JSON.parse(process.env.PASSES_JSON || "{}");
-  for (const [hash, p] of Object.entries(raw)) {
-    const pass = { name: String(p.name), usn: String(p.usn) };
-    byHash.set(hash.toLowerCase(), pass);
-    byUsn.set(pass.usn, pass);
+const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
+
+// ---- passes (cached in memory, stored in Postgres) ----------------------
+let byHash = new Map();
+let byUsn = new Map();
+function setPasses(list) {
+  const h = new Map(), u = new Map();
+  for (const p of list) {
+    const pass = { name: String(p.name), usn: String(p.usn), attending: p.attending !== false };
+    h.set(String(p.hash).toLowerCase(), pass);
+    u.set(pass.usn, pass);
   }
-} catch (e) {
-  console.error("PASSES_JSON is not valid JSON:", e.message);
+  byHash = h; byUsn = u;
 }
-console.log(`Loaded ${byHash.size} passes`);
+function seedFromEnv() {
+  try {
+    return Object.entries(JSON.parse(process.env.PASSES_JSON || "{}"))
+      .map(([hash, p]) => ({ hash, name: p.name, usn: p.usn, attending: true }));
+  } catch (e) {
+    console.error("PASSES_JSON is not valid JSON:", e.message);
+    return [];
+  }
+}
 
 // ---- database ---------------------------------------------------------------
 const pool = process.env.DATABASE_URL
@@ -47,7 +62,11 @@ const pool = process.env.DATABASE_URL
 const mem = new Map();
 
 async function init() {
-  if (!pool) return console.warn("DATABASE_URL not set: using in-memory check-ins (testing only).");
+  if (!pool) {
+    console.warn("DATABASE_URL not set: using in-memory storage (testing only).");
+    setPasses(seedFromEnv());
+    return console.log(`Loaded ${byHash.size} passes`);
+  }
   await pool.query(`CREATE TABLE IF NOT EXISTS checkins (
     usn TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -55,6 +74,47 @@ async function init() {
     method TEXT NOT NULL,
     gate TEXT NOT NULL DEFAULT ''
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS passes (
+    hash TEXT PRIMARY KEY,
+    usn TEXT NOT NULL,
+    name TEXT NOT NULL,
+    attending BOOLEAN NOT NULL DEFAULT true,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
+  const n = (await pool.query("SELECT count(*)::int AS n FROM passes")).rows[0].n;
+  if (n === 0) {
+    const seed = seedFromEnv();
+    if (seed.length) await savePasses(seed);
+  }
+  await loadPasses();
+  console.log(`Loaded ${byHash.size} passes`);
+}
+
+async function loadPasses() {
+  if (!pool) return;
+  const r = await pool.query("SELECT hash, usn, name, attending FROM passes");
+  setPasses(r.rows);
+}
+
+// Replace the whole roster in one transaction (the sheet is the source of truth).
+async function savePasses(list) {
+  if (!pool) return setPasses(list);
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("DELETE FROM passes");
+    for (const p of list) {
+      await c.query("INSERT INTO passes (hash, usn, name, attending) VALUES ($1, $2, $3, $4) ON CONFLICT (hash) DO NOTHING",
+        [p.hash, p.usn, p.name, p.attending]);
+    }
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK");
+    throw e;
+  } finally {
+    c.release();
+  }
+  await loadPasses();
 }
 
 async function listCheckins() {
@@ -141,13 +201,39 @@ function send(res, code, obj, extra = {}) {
   res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store", ...SECURITY, ...extra });
   res.end(JSON.stringify(obj));
 }
-function readJson(req) {
+function readJson(req, max = 10000) {
   return new Promise((resolve) => {
     let d = "";
-    req.on("data", (c) => { d += c; if (d.length > 10000) req.destroy(); });
+    req.on("data", (c) => { d += c; if (d.length > max) req.destroy(); });
     req.on("end", () => { try { resolve(JSON.parse(d || "{}")); } catch { resolve({}); } });
   });
 }
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function passPage(pass, svg) {
+  const body = pass
+    ? `<div class="card">
+        <div class="top"><h1>Fresher's Day 2026</h1><p>ENTRY PASS · SINGLE ENTRY</p></div>
+        <div class="qr">${svg}</div>
+        <h2>${escHtml(pass.name)}</h2>
+        <div class="usn">USN ${escHtml(pass.usn)}</div>
+        <p class="note">Show this QR with your college ID card at the gate.<br>Valid for one entry only. Do not share this pass or its link.</p>
+      </div>
+      <p class="tip">Tip: take a screenshot so you can show it even without internet.</p>`
+    : `<div class="card"><div class="top"><h1>Pass not found</h1></div><p class="note">This link isn't a valid Fresher's Day pass. Check that you copied the whole link.</p></div>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Fresher's Day pass</title>
+<style>
+body{margin:0;background:#efeaff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#18181f;display:flex;flex-direction:column;align-items:center;padding:20px 14px}
+.card{background:#fff;border-radius:18px;max-width:380px;width:100%;overflow:hidden;box-shadow:0 8px 30px #6a3de822;text-align:center;padding-bottom:20px}
+.top{background:#6a3de8;color:#fff;padding:20px 16px}.top h1{margin:0;font-size:28px}.top p{margin:6px 0 0;color:#e6deff;letter-spacing:.04em;font-size:14px}
+.qr{width:78%;margin:22px auto 8px}.qr svg{width:100%;height:auto;display:block}
+h2{margin:8px 16px 0;font-size:24px;overflow-wrap:anywhere}.usn{font-size:19px;margin-top:2px}
+.note{color:#64646f;font-size:14px;margin:16px 18px 0;border-top:1px solid #e5e5ec;padding-top:14px}
+.tip{color:#64646f;font-size:14px;max-width:380px;text-align:center}
+</style></head><body>${body}</body></html>`;
+}
+
 const clean = (s, n = 40) => String(s || "").replace(/[\u0000-\u001f]/g, "").slice(0, n);
 
 const server = http.createServer(async (req, res) => {
@@ -159,6 +245,42 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(INDEX).pipe(res);
     }
     if (p === "/healthz") return send(res, 200, { ok: true });
+
+    // Participant's own pass page: /p/<USN>.<token>
+    if (req.method === "GET" && p.startsWith("/p/")) {
+      const m = p.slice(3).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})$/);
+      const code = m ? `FD26|${m[1]}|${m[2]}` : "";
+      const pass = code && byHash.get(sha256(code));
+      if (!pass) {
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", ...SECURITY });
+        return res.end(passPage(null));
+      }
+      const svg = await QRCode.toString(code, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", ...SECURITY });
+      return res.end(passPage(pass, svg));
+    }
+
+    // Roster push from the Google Sheet script.
+    if (req.method === "POST" && p === "/api/sync") {
+      const key = String(req.headers["x-sync-key"] || "");
+      const ok = SYNC_KEY && key.length === SYNC_KEY.length && crypto.timingSafeEqual(Buffer.from(key), Buffer.from(SYNC_KEY));
+      if (!ok) return send(res, 401, { error: "Bad sync key." });
+      const body = await readJson(req, 2_000_000);
+      const list = Array.isArray(body.passes) ? body.passes : [];
+      const clean = [];
+      const seen = new Set();
+      for (const x of list) {
+        const hash = String(x.hash || "").toLowerCase();
+        const usn = String(x.usn || "").toUpperCase();
+        if (!/^[0-9a-f]{64}$/.test(hash) || !/^[A-Z0-9]{1,20}$/.test(usn) || seen.has(hash)) continue;
+        seen.add(hash);
+        clean.push({ hash, usn, name: String(x.name || "").trim().slice(0, 100) || usn, attending: x.attending !== false });
+      }
+      if (!clean.length) return send(res, 400, { error: "No valid passes in the request." });
+      await savePasses(clean);
+      console.log(`Sync: ${clean.length} passes (${clean.filter((x) => !x.attending).length} not attending)`);
+      return send(res, 200, { ok: true, passes: clean.length });
+    }
 
     if (req.method === "POST" && p === "/api/login") {
       const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
@@ -182,8 +304,8 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && p === "/api/scan") {
         const { code } = await readJson(req);
         const text = String(code || "").trim();
-        if (!/^FD26\|\d+\|[A-Za-z0-9_-]{16,}$/.test(text)) return send(res, 200, { result: "invalid" });
-        const pass = byHash.get(crypto.createHash("sha256").update(text).digest("hex"));
+        if (!CODE_RE.test(text)) return send(res, 200, { result: "invalid" });
+        const pass = byHash.get(sha256(text));
         if (!pass) return send(res, 200, { result: "fake" });
         const c = await getCheckin(pass.usn);
         return send(res, 200, { result: c ? "used" : "valid", pass, checkin: c });

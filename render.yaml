@@ -24,3 +24,5 @@ services:
         sync: false
       - key: PASSES_JSON
         sync: false
+      - key: SYNC_KEY
+        sync: false
