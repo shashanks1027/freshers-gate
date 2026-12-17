@@ -210,7 +210,7 @@ function readJson(req, max = 10000) {
 }
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function passPage(pass, svg) {
+function passPage(pass, svg, pngPath) {
   const body = pass
     ? `<div class="card">
         <div class="top"><h1>Fresher's Day 2026</h1><p>ENTRY PASS · SINGLE ENTRY</p></div>
@@ -219,7 +219,8 @@ function passPage(pass, svg) {
         <div class="usn">USN ${escHtml(pass.usn)}</div>
         <p class="note">Show this QR with your college ID card at the gate.<br>Valid for one entry only. Do not share this pass or its link.</p>
       </div>
-      <p class="tip">Tip: take a screenshot so you can show it even without internet.</p>`
+      <a class="dl" href="${escHtml(pngPath)}" download="Freshers_Day_Pass_${escHtml(pass.usn)}.png">Download QR</a>
+      <p class="tip">Download it or take a screenshot so you can show it even without internet.</p>`
     : `<div class="card"><div class="top"><h1>Pass not found</h1></div><p class="note">This link isn't a valid Fresher's Day pass. Check that you copied the whole link.</p></div>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Fresher's Day pass</title>
@@ -230,6 +231,7 @@ body{margin:0;background:#efeaff;font:16px/1.5 system-ui,-apple-system,"Segoe UI
 .qr{width:78%;margin:22px auto 8px}.qr svg{width:100%;height:auto;display:block}
 h2{margin:8px 16px 0;font-size:24px;overflow-wrap:anywhere}.usn{font-size:19px;margin-top:2px}
 .note{color:#64646f;font-size:14px;margin:16px 18px 0;border-top:1px solid #e5e5ec;padding-top:14px}
+.dl{display:block;max-width:380px;width:100%;margin-top:14px;padding:14px;border-radius:12px;background:#6a3de8;color:#fff;text-align:center;font-weight:600;text-decoration:none;box-sizing:border-box}
 .tip{color:#64646f;font-size:14px;max-width:380px;text-align:center}
 </style></head><body>${body}</body></html>`;
 }
@@ -246,6 +248,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/healthz") return send(res, 200, { ok: true });
 
+    // QR image for a pass: /qr/<USN>.<token>.png (used by the sheet's QR column and the download button)
+    if (req.method === "GET" && p.startsWith("/qr/")) {
+      const m = p.slice(4).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})\.png$/);
+      const code = m ? `FD26|${m[1]}|${m[2]}` : "";
+      if (!code || !byHash.get(sha256(code))) return send(res, 404, { error: "Not found" });
+      const png = await QRCode.toBuffer(code, { type: "png", margin: 2, width: 480, errorCorrectionLevel: "M" });
+      res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex", ...SECURITY });
+      return res.end(png);
+    }
+
     // Participant's own pass page: /p/<USN>.<token>
     if (req.method === "GET" && p.startsWith("/p/")) {
       const m = p.slice(3).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})$/);
@@ -257,7 +269,7 @@ const server = http.createServer(async (req, res) => {
       }
       const svg = await QRCode.toString(code, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", ...SECURITY });
-      return res.end(passPage(pass, svg));
+      return res.end(passPage(pass, svg, `/qr/${m[1]}.${m[2]}.png`));
     }
 
     // Roster push from the Google Sheet script.
