@@ -1,0 +1,26 @@
+databases:
+  - name: freshers-gate-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+
+services:
+  - type: web
+    name: freshers-gate
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: freshers-gate-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: GATE_PIN
+        sync: false
+      - key: PASSES_JSON
+        sync: false
