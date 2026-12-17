@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#00463c">
+<title>Fresher's Day gate</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--amber:#f2b33d;--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#10201c,#e9f2ee);--mut:light-dark(#5b6b66,#9fb1aa);--line:light-dark(#dfe7e4,#26332f);--card:light-dark(#f4f8f6,#17221e)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+button,input{font:inherit;font-size:16px}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--coral);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--g);color:#fff;padding:20px 0 24px}
+header h1{font-size:clamp(28px,6vw,42px)}
+.top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+.count{text-align:right}
+.count b{display:block;font:800 clamp(32px,7vw,50px)/1 "Inter Tight",sans-serif;color:var(--lime)}
+.count span{color:#cfe3dc;font-size:14px}
+.bar{height:8px;background:#ffffff26;border-radius:4px;margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--lime);transition:width .4s}
+#status{color:#cfe3dc;font-size:14px;margin-top:8px}
+
+#login{padding:40px 0}
+#login form{max-width:360px;margin:0 auto;display:grid;gap:12px}
+#login input{padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;letter-spacing:.2em;text-align:center}
+#loginErr{color:var(--coral);min-height:1.5em;text-align:center}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:64px;border-radius:14px;background:var(--g);color:#fff;font:700 20px "Inter Tight",sans-serif;cursor:pointer;border:0}
+.btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:17px;min-height:52px}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+
+.cam{position:relative;margin-top:18px;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1;max-height:62vh;margin-inline:auto}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam .frame{position:absolute;inset:14%;border:3px solid var(--lime);border-radius:18px;box-shadow:0 0 0 999px #0006}
+.cam .msg{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#fff;font-size:15px}
+.scanwrap{padding:18px 0 6px}
+.hint{color:var(--mut);font-size:14px;text-align:center;margin:8px 0 0}
+
+#verdict{margin-top:16px;border-radius:16px;padding:22px;display:none}
+#verdict.show{display:block}
+#verdict.ok{background:#1f9d55;color:#fff}
+#verdict.used{background:var(--amber);color:#2a1d00}
+#verdict.bad{background:var(--coral);color:#2b0700}
+#verdict.done{background:var(--g);color:#fff}
+#verdict .big{font-size:clamp(30px,7vw,44px)}
+#verdict .who{font:700 26px/1.2 "Inter Tight",sans-serif;margin-top:14px}
+#verdict .usn{font-size:18px;opacity:.9}
+#verdict .note{margin-top:10px;font-size:15px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.acts button{min-height:52px;padding:0 20px;border-radius:12px;border:0;font-weight:600;cursor:pointer}
+.primary{background:#fff;color:#0d3d22}
+.ghost{background:#ffffff2e;color:inherit}
+details{margin-top:14px;color:var(--mut);font-size:14px}
+details input,#gate{width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+
+.list{padding:26px 0 40px}
+.list h2{font-size:24px}
+.lhead{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters button{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
+#q{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:10px}
+.item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item .n{flex:1}
+.item .n b{display:block;font-weight:600}
+.item .n span{color:var(--mut);font-size:14px}
+.tag{font-size:13px;padding:4px 10px;border-radius:12px;background:var(--card);color:var(--mut);white-space:nowrap}
+.tag.in{background:#1f9d5522;color:light-dark(#137a40,#6fdc9d)}
+.item button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap}
+.item button.go{background:var(--g);color:#fff;border-color:var(--g)}
+.empty{color:var(--mut);padding:16px 0}
+footer{color:var(--mut);font-size:14px;padding:0 0 30px}
+footer button{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;padding:0}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div><h1>Fresher's Day gate</h1><div style="color:#cfe3dc;margin-top:6px">Scan a pass. Check the college ID. Admit.</div></div>
+      <div class="count" id="countBox" hidden><b id="inside">–</b><span id="ofTotal"></span></div>
+    </div>
+    <div class="bar" id="barBox" hidden><i id="fill"></i></div>
+    <div id="status"></div>
+  </div>
+</header>
+
+<section id="login" class="wrap" hidden>
+  <form id="loginForm">
+    <h2 style="font-size:26px;text-align:center">Volunteer login</h2>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Gate PIN" aria-label="Gate PIN" required>
+    <button class="btn" type="submit">Unlock scanner</button>
+    <div id="loginErr" role="alert"></div>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <section class="scanwrap wrap">
+    <button class="btn" id="camBtn" type="button">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 12h10"/></svg>
+      <span id="camLabel">Start camera</span>
+    </button>
+    <div class="cam" id="camBox" hidden>
+      <video id="video" playsinline muted></video>
+      <div class="frame"></div>
+      <div class="msg" id="camMsg">Point at the QR code</div>
+    </div>
+    <div class="row2">
+      <label class="btn alt">Use a photo<input type="file" id="photo" accept="image/*" capture="environment"></label>
+      <button class="btn alt" id="stopBtn" type="button">Stop camera</button>
+    </div>
+
+    <div id="verdict" role="status" aria-live="assertive"></div>
+
+    <details>
+      <summary>QR won't scan? Paste the code text instead</summary>
+      <input id="codeIn" placeholder="FD26|USN|…" autocomplete="off">
+    </details>
+    <details>
+      <summary>Gate name (shown in the check-in record)</summary>
+      <input id="gate" placeholder="e.g. Main gate" maxlength="40" autocomplete="off">
+    </details>
+  </section>
+
+  <section class="list wrap">
+    <div class="lhead">
+      <h2>Guest list</h2>
+      <div class="filters">
+        <button data-f="all" aria-pressed="true">All</button>
+        <button data-f="out" aria-pressed="false">Not yet in</button>
+        <button data-f="in" aria-pressed="false">Inside</button>
+      </div>
+    </div>
+    <input id="q" type="search" placeholder="Search name or USN" autocomplete="off">
+    <div id="rows"><div class="empty">Loading…</div></div>
+    <p class="hint" style="text-align:left;margin-top:14px">Manual admit is for when a QR won't read: always check the college ID card first.</p>
+  </section>
+  <footer class="wrap"><button id="logout" type="button">Log out of this phone</button></footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = t => new Date(t).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+const byUsn = new Map(), inside = new Map();
+let filter = "all", busy = false, scanning = false, paused = false, stream = null, poll = null;
+const detector = ("BarcodeDetector" in window) ? new BarcodeDetector({formats:["qr_code"]}) : null;
+
+try { $("gate").value = localStorage.getItem("gate") || ""; } catch(e){}
+$("gate").addEventListener("change", () => { try { localStorage.setItem("gate", $("gate").value); } catch(e){} });
+
+async function api(path, body){
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: body ? {"Content-Type":"application/json"} : {}, body: body ? JSON.stringify(body) : undefined, credentials:"same-origin"});
+  if(r.status === 401 && path !== "/api/login"){ showLogin(); throw new Error("login"); }
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw Object.assign(new Error(j.error || "Request failed"), {status:r.status});
+  return j;
+}
+
+function showLogin(){
+  stopCam(); clearInterval(poll);
+  $("app").hidden = true; $("login").hidden = false; $("countBox").hidden = true; $("barBox").hidden = true;
+  $("status").textContent = ""; $("pin").focus();
+}
+async function showApp(){
+  $("login").hidden = true; $("app").hidden = false; $("countBox").hidden = false; $("barBox").hidden = false;
+  await refresh(); clearInterval(poll); poll = setInterval(refresh, 4000);
+}
+
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("loginErr").textContent = "";
+  try { await api("/api/login", {pin: $("pin").value}); $("pin").value = ""; showApp(); }
+  catch(err){ $("loginErr").textContent = err.message || "Couldn't log in."; }
+});
+$("logout").onclick = async () => { try { await api("/api/logout", {}); } catch(e){} showLogin(); };
+
+async function refresh(){
+  try{
+    const s = await api("/api/state");
+    byUsn.clear(); s.passes.forEach(p => byUsn.set(p.usn, p));
+    inside.clear(); s.checkins.forEach(c => inside.set(c.usn, c));
+    $("status").textContent = "Live · synced " + fmt(Date.now());
+    stats(); renderList();
+  }catch(e){ if(e.message !== "login") $("status").textContent = "Offline: can't reach the server. Retrying…"; }
+}
+
+function stats(){
+  const total = byUsn.size, n = [...inside.keys()].filter(u => byUsn.has(u)).length;
+  $("inside").textContent = n; $("ofTotal").textContent = `inside of ${total} passes`;
+  $("fill").style.width = total ? (n / total * 100) + "%" : "0";
+}
+
+function renderList(){
+  const q = $("q").value.trim().toLowerCase();
+  const list = [...byUsn.values()]
+    .filter(p => !q || p.name.toLowerCase().includes(q) || p.usn.includes(q))
+    .filter(p => filter === "all" || (filter === "in") === inside.has(p.usn))
+    .sort((a,b) => a.name.localeCompare(b.name));
+  $("rows").innerHTML = list.length ? list.map(p => {
+    const c = inside.get(p.usn);
+    return `<div class="item"><div class="n"><b>${esc(p.name)}</b><span>${esc(p.usn)}</span></div>` +
+      (c ? `<span class="tag in">In · ${esc(fmt(c.at))}</span><button data-undo="${esc(p.usn)}">Undo</button>`
+         : `<span class="tag">Not in</span><button class="go" data-admit="${esc(p.usn)}">Admit</button>`) + `</div>`;
+  }).join("") : `<div class="empty">No one matches.</div>`;
+}
+
+function verdict(kind, html){
+  const v = $("verdict"); v.className = "show " + kind; v.innerHTML = html;
+  v.scrollIntoView({behavior:"smooth", block:"nearest"});
+  if(navigator.vibrate) navigator.vibrate(kind === "ok" || kind === "done" ? 80 : [200,100,200]);
+}
+function nextBtn(){ return `<div class="acts"><button class="ghost" data-next>Scan next</button></div>`; }
+
+function showPass(p, how, c){
+  if(c){
+    verdict("used", `<div class="big">Already entered</div><div class="who">${esc(p.name)}</div><div class="usn">USN ${esc(p.usn)}</div>
+      <div class="note">This pass was used at ${esc(fmt(c.at))}${c.gate ? " (" + esc(c.gate) + ")" : ""}. Do not admit again. If this is the real person, ask a coordinator.</div>${nextBtn()}`);
+    return;
+  }
+  verdict("ok", `<div class="big">Valid pass</div><div class="who">${esc(p.name)}</div><div class="usn">USN ${esc(p.usn)}</div>
+    <div class="note">Check the college ID card shows this name and USN, then admit.</div>
+    <div class="acts"><button class="primary" id="admitNow">ID matches · Admit</button><button class="ghost" id="reject">ID doesn't match</button></div>`);
+  $("admitNow").onclick = () => admit(p, how);
+  $("reject").onclick = () => verdict("bad", `<div class="big">Not admitted</div><div class="note">The ID didn't match the pass for ${esc(p.name)}. Keep the pass holder at the desk and call a coordinator.</div>${nextBtn()}`);
+}
+
+async function checkCode(text){
+  paused = true;
+  try{
+    const r = await api("/api/scan", {code: text});
+    if(r.result === "invalid") verdict("bad", `<div class="big">Invalid pass</div><div class="note">This QR is not a Fresher's Day pass. Do not admit.</div>${nextBtn()}`);
+    else if(r.result === "fake") verdict("bad", `<div class="big">Fake pass</div><div class="note">It looks like a pass but doesn't match any issued pass. It may be forged or edited. Do not admit.</div>${nextBtn()}`);
+    else showPass(r.pass, "qr", r.result === "used" ? r.checkin : null);
+  }catch(e){ if(e.message !== "login") verdict("bad", `<div class="big">No connection</div><div class="note">Couldn't reach the server. Check the internet and scan again.</div>${nextBtn()}`); }
+}
+
+async function admit(p, how){
+  if(busy) return; busy = true;
+  try{
+    const r = await api("/api/admit", {usn: p.usn, method: how, gate: $("gate").value});
+    if(r.checkin) inside.set(p.usn, r.checkin);
+    stats(); renderList();
+    if(r.result === "admitted") verdict("done", `<div class="big">Admitted</div><div class="who">${esc(p.name)}</div><div class="usn">USN ${esc(p.usn)} · ${esc(fmt(r.checkin.at))}</div>${nextBtn()}`);
+    else showPass(p, how, r.checkin);
+  }catch(e){ if(e.message !== "login") verdict("bad", `<div class="big">Couldn't save</div><div class="note">No connection to the server. Try again.</div>${nextBtn()}`); }
+  busy = false;
+}
+
+// ---- camera ----
+const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", {willReadFrequently:true});
+async function startCam(){
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}, width:{ideal:1280}, height:{ideal:1280}}, audio:false});
+  }catch(e){
+    verdict("bad", `<div class="big">Camera blocked</div><div class="note">Allow camera access for this site in your browser settings, or use "Use a photo".</div>`);
+    return;
+  }
+  const v = $("video"); v.srcObject = stream; await v.play();
+  $("camBox").hidden = false; $("camLabel").textContent = "Camera on"; scanning = true; paused = false;
+  $("verdict").className = ""; loop();
+}
+function stopCam(){
+  scanning = false;
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $("camBox").hidden = true; $("camLabel").textContent = "Start camera";
+}
+let last = 0;
+async function loop(){
+  if(!scanning) return;
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  if(paused || now - last < 180) return;
+  last = now;
+  const v = $("video"); if(v.readyState < 2) return;
+  try{
+    let text = null;
+    if(detector){ const r = await detector.detect(v); text = r[0] && r[0].rawValue; }
+    else if(window.jsQR){
+      const s = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+      canvas.width = v.videoWidth * s | 0; canvas.height = v.videoHeight * s | 0;
+      ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+      const r = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, {inversionAttempts:"dontInvert"});
+      text = r && r.data;
+    }
+    if(text && !paused){ $("camMsg").textContent = "Checking…"; await checkCode(text); $("camMsg").textContent = "Point at the QR code"; }
+  }catch(e){}
+}
+$("camBtn").onclick = () => { if(!scanning) startCam(); };
+$("stopBtn").onclick = stopCam;
+
+async function decodeFile(file){
+  const img = await createImageBitmap(file);
+  for(const max of [1400, 900, 2000]){
+    const s = Math.min(1, max / Math.max(img.width, img.height));
+    canvas.width = Math.round(img.width * s); canvas.height = Math.round(img.height * s);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const r = window.jsQR && jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, {inversionAttempts:"attemptBoth"});
+    if(r && r.data) return r.data;
+  }
+  return null;
+}
+$("photo").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if(!f) return;
+  verdict("done", `<div class="big">Reading…</div>`);
+  try{
+    const text = await decodeFile(f);
+    if(!text) verdict("bad", `<div class="big">No QR found</div><div class="note">Try again closer, with the QR filling most of the photo and no glare.</div>`);
+    else await checkCode(text);
+  }catch(err){ verdict("bad", `<div class="big">Couldn't read photo</div><div class="note">Try taking it again.</div>`); }
+});
+
+$("verdict").addEventListener("click", e => { if(e.target.closest("[data-next]")){ $("verdict").className = ""; paused = false; if(!scanning) startCam(); } });
+$("codeIn").addEventListener("keydown", e => { if(e.key === "Enter"){ checkCode(e.target.value.trim()); e.target.value = ""; } });
+$("q").addEventListener("input", renderList);
+document.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".filters button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  renderList();
+});
+$("rows").addEventListener("click", async e => {
+  const a = e.target.closest("[data-admit]"), u = e.target.closest("[data-undo]");
+  if(a){ const p = byUsn.get(a.dataset.admit); if(p){ paused = true; showPass(p, "manual", inside.get(p.usn)); } }
+  if(u){
+    if(u.dataset.sure !== "1"){ u.dataset.sure = "1"; u.textContent = "Tap to confirm"; setTimeout(() => { if(u.isConnected){ u.dataset.sure = ""; u.textContent = "Undo"; } }, 3000); return; }
+    try{ await api("/api/undo", {usn: u.dataset.undo}); inside.delete(u.dataset.undo); stats(); renderList(); }
+    catch(err){ $("status").textContent = "Couldn't undo: no connection."; }
+  }
+});
+
+// start: try existing session
+api("/api/state").then(() => showApp()).catch(() => showLogin());
+}
+</script>
+</body>
+</html>

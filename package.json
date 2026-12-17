@@ -1,0 +1,10 @@
+{
+  "name": "freshers-gate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fresher's Day entry-pass gate scanner with one-time check-in",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "pg": "^8.13.1" }
+}
