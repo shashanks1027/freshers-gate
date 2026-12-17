@@ -7,21 +7,24 @@
  *   2. sends the whole roster (name, USN, attending, hash of the code) to the gate server.
  * Rows answered "No" are kept and turned red by the sheet's conditional formatting.
  *
- * Install: Extensions > Apps Script, paste this file, set SYNC_KEY, then run setup() once.
+ * Install: create an Apps Script project, paste this file, set SYNC_KEY and SHEET_ID,
+ * then run setup() once and approve the permissions.
  */
 const SERVER = 'https://freshers-gate.onrender.com';
 const SYNC_KEY = 'PASTE_SYNC_KEY_HERE';
 const SHEET_NAME = 'Form responses 1';
+const SHEET_ID = '1d_BYW3Sjh9FDPk0yj7stpWczyU0vfyN4Mk9YSB06O6A';
 
 function setup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  const ss = SpreadsheetApp.getActive();
-  ScriptApp.newTrigger('onRegistration').forSpreadsheet(ss).onFormSubmit().create();
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  ScriptApp.newTrigger('onRegistration').forSpreadsheet(ss.getId()).onFormSubmit().create();
   ScriptApp.newTrigger('syncPasses').timeBased().everyMinutes(5).create();
   syncPasses();
 }
 
 function onOpen() {
+  // Only works when the script is attached to the sheet.
   SpreadsheetApp.getUi().createMenu("Fresher's Day")
     .addItem('Sync passes now', 'syncPasses')
     .addToUi();
@@ -33,7 +36,7 @@ function syncPasses() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return;
   try {
-    const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+    const sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
     const lastRow = sh.getLastRow();
     let headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
     const find = function (re) { return headers.findIndex(function (h) { return re.test(h.trim()); }); };
