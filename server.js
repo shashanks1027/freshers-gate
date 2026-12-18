@@ -14,6 +14,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { Pool } = require("pg");
 const QRCode = require("qrcode");
+const { renderPass } = require("./passimg");
 
 const PORT = process.env.PORT || 3000;
 const PIN = process.env.GATE_PIN || "";
@@ -262,7 +263,20 @@ function readJson(req, max = 10000) {
 }
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function passPage(pass, svg, pngPath) {
+// Rendered pass images, kept in memory (about 200 KB each) and redrawn if the name changes.
+const PASS_CACHE = new Map();
+function passImage(hash, pass, code, w) {
+  const key = `${hash}:${w}:${pass.name}`;
+  let png = PASS_CACHE.get(key);
+  if (!png) {
+    png = renderPass({ name: pass.name, usn: pass.usn, code, date: EVENT_DATE }, w);
+    if (PASS_CACHE.size >= 400) PASS_CACHE.delete(PASS_CACHE.keys().next().value);
+    PASS_CACHE.set(key, png);
+  }
+  return png;
+}
+
+function passPage(pass, svg, pngPath, passPath, origin) {
   const head = `<div class="top">
       <div class="row"><img class="logo" src="/logo.png" alt="NIAT logo"><span class="tag">ENTRY PASS</span></div>
       <div class="pre">NIAT Bengaluru presents</div>
@@ -271,20 +285,17 @@ function passPage(pass, svg, pngPath) {
       <img class="scene" src="/scene.svg" alt="Cartoon freshers celebrating">
     </div>`;
   const body = pass
-    ? `<div class="card">${head}
-        <div class="paper">
-          <div class="lbl">NAME</div><div class="name">${escHtml(pass.name)}</div>
-          <div class="two"><div><div class="lbl">USN</div><div class="val">${escHtml(pass.usn)}</div></div>
-          <div><div class="lbl">DATE</div><div class="val">${escHtml(EVENT_DATE)}</div></div></div>
-          <div class="qr">${svg}</div>
-          <p class="note">Single entry · Show this pass with your college ID</p>
-        </div>
-      </div>
-      <a class="dl" href="${escHtml(pngPath)}" download="Freshers_Day_Pass_${escHtml(pass.usn)}.png">Download QR</a>
-      <p class="tip">Download it or take a screenshot so you can show it even without internet. Don't share this link.</p>`
+    ? `<img class="passimg" src="${escHtml(passPath)}" width="1080" height="1620" alt="Fresher's Day 2026 entry pass for ${escHtml(pass.name)}, USN ${escHtml(pass.usn)}">
+      <a class="dl" href="${escHtml(passPath)}?download=1" download="Freshers_Day_Pass_${escHtml(pass.usn)}.png">Download pass</a>
+      <a class="dl2" href="${escHtml(pngPath)}" download="Freshers_Day_QR_${escHtml(pass.usn)}.png">Download QR code only</a>
+      <p class="tip">Save the pass to your phone so you can show it even without internet. Show it at the gate with your college ID. Don't share this link.</p>`
     : `<div class="card">${head}<div class="paper"><div class="name">Pass not found</div><p class="note" style="text-align:left">This link isn't a valid Fresher's Day pass. Check that you copied the whole link.</p></div></div>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#991b1b"><link rel="icon" href="/logo.png"><title>Fresher's Day pass</title>
+${pass ? `<meta property="og:type" content="website"><meta property="og:title" content="Your Fresher's Day 2026 pass">
+<meta property="og:description" content="NIAT Bengaluru · 19 December 2026 · Show it at the gate with your college ID">
+<meta property="og:image" content="${escHtml(origin + passPath)}?w=600"><meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="600"><meta property="og:image:height" content="900">` : ""}
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#680211;font:16px/1.5 Inter,system-ui,sans-serif;color:#2f2028;display:flex;flex-direction:column;align-items:center;padding:20px 14px}
@@ -302,7 +313,9 @@ h1{margin:4px 0 0;font:800 38px/1.02 "Plus Jakarta Sans",Inter,sans-serif}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.val{font-size:18px;font-weight:600}
 .qr{width:72%;margin:16px auto 6px;background:#fff;padding:10px;border:2px solid #991b1b;border-radius:16px}.qr svg{width:100%;height:auto;display:block}
 .note{color:#6b5b63;font-size:13px;text-align:center;margin:8px 0 0}
-.dl{display:block;max-width:400px;width:100%;margin-top:14px;padding:14px;border-radius:12px;background:#fcd34d;color:#450a0a;text-align:center;font:800 16px "Plus Jakarta Sans",sans-serif;text-decoration:none;box-sizing:border-box}
+.passimg{display:block;width:100%;max-width:420px;height:auto;border-radius:22px;box-shadow:0 10px 40px #0005}
+.dl2{display:block;margin-top:10px;color:#fcd34d;font-weight:600;font-size:15px}
+.dl{display:block;max-width:420px;width:100%;margin-top:14px;padding:14px;border-radius:12px;background:#fcd34d;color:#450a0a;text-align:center;font:800 16px "Plus Jakarta Sans",sans-serif;text-decoration:none;box-sizing:border-box}
 .tip{color:#ffe9e4;font-size:13px;max-width:400px;text-align:center}
 </style></head><body>${body}</body></html>`;
 }
@@ -350,6 +363,21 @@ const server = http.createServer(async (req, res) => {
       return res.end(await QRCode.toBuffer(code, { ...opts, type: "png" }));
     }
 
+    // Full designed pass image: /pass/<USN>.<token>.png, ?w=600 for a small preview (default 1080).
+    // Drawn on demand for every pass, so new registrations get theirs automatically.
+    if (req.method === "GET" && p.startsWith("/pass/")) {
+      const m = p.slice(6).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})\.png$/);
+      const code = m ? `FD26|${m[1]}|${m[2]}` : "";
+      const hash = code && sha256(code);
+      const pass = hash && byHash.get(hash);
+      if (!pass) return send(res, 404, { error: "Not found" });
+      const w = url.searchParams.get("w") === "600" ? 600 : 1080;
+      const png = passImage(hash, pass, code, w);
+      const dl = url.searchParams.get("download") === "1" ? { "Content-Disposition": `attachment; filename="Freshers_Day_Pass_${pass.usn}.png"` } : {};
+      res.writeHead(200, { "Content-Type": "image/png", "Content-Length": png.length, "Cache-Control": "private, max-age=3600", "X-Robots-Tag": "noindex", ...dl, ...SECURITY });
+      return res.end(png);
+    }
+
     // Participant's own pass page: /p/<USN>.<token>
     if (req.method === "GET" && p.startsWith("/p/")) {
       const m = p.slice(3).match(/^([A-Za-z0-9]{1,20})\.([A-Za-z0-9_-]{16,64})$/);
@@ -361,7 +389,8 @@ const server = http.createServer(async (req, res) => {
       }
       const svg = await QRCode.toString(code, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": CSP_PASS, ...SECURITY });
-      return res.end(passPage(pass, svg, `/qr/${m[1]}.${m[2]}.png`));
+      const host = req.headers["x-forwarded-host"] || req.headers.host;
+      return res.end(passPage(pass, svg, `/qr/${m[1]}.${m[2]}.png`, `/pass/${m[1]}.${m[2]}.png`, `https://${host}`));
     }
 
     // Roster push from the Google Sheet script.
