@@ -20,6 +20,7 @@ const PIN = process.env.GATE_PIN || "";
 const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
 const SYNC_KEY = process.env.SYNC_KEY || "";
 const SESSION_HOURS = 18;
+const EVENT_DATE = process.env.EVENT_DATE || "19 December 2026";
 const CODE_RE = /^FD26\|([A-Za-z0-9]{1,20})\|([A-Za-z0-9_-]{16,64})$/;
 
 if (!PIN) console.warn("GATE_PIN is not set: nobody can log in.");
@@ -30,10 +31,17 @@ const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 // ---- passes (cached in memory, stored in Postgres) ----------------------
 let byHash = new Map();
 let byUsn = new Map();
+// Same tidying as the printed passes: names typed in all caps or all lowercase get title case.
+function tidyName(n) {
+  n = String(n).replace(/\s+/g, " ").trim();
+  if (!n.includes("@") && (n === n.toLowerCase() || n === n.toUpperCase()))
+    n = n.toLowerCase().replace(/(^|[\s.])([a-z])/g, (m, a, c) => a + c.toUpperCase());
+  return n;
+}
 function setPasses(list) {
   const h = new Map(), u = new Map();
   for (const p of list) {
-    const pass = { name: String(p.name), usn: String(p.usn), attending: p.attending !== false };
+    const pass = { name: tidyName(p.name), usn: String(p.usn), attending: p.attending !== false };
     h.set(String(p.hash).toLowerCase(), pass);
     u.set(pass.usn, pass);
   }
@@ -231,8 +239,12 @@ const CSP_APP = ["default-src 'self'", `script-src 'self' ${inlineHashes}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com",
   "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
   "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'"].join("; ");
-const CSP_PASS = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP_PASS = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const JSQR = fs.readFileSync(require.resolve("jsqr/dist/jsQR.js"));
+const STATIC = {
+  "/logo.png": ["image/png", fs.readFileSync(path.join(__dirname, "public", "logo.png"))],
+  "/scene.svg": ["image/svg+xml", fs.readFileSync(path.join(__dirname, "public", "scene.svg"))],
+};
 
 function send(res, code, obj, extra = {}) {
   res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store", ...SECURITY, ...extra });
@@ -251,28 +263,47 @@ function readJson(req, max = 10000) {
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function passPage(pass, svg, pngPath) {
+  const head = `<div class="top">
+      <div class="row"><img class="logo" src="/logo.png" alt="NIAT logo"><span class="tag">ENTRY PASS</span></div>
+      <div class="pre">NIAT Bengaluru presents</div>
+      <h1>Fresher's Day<br>2026</h1>
+      <span class="pill">Books down, party up!</span>
+      <img class="scene" src="/scene.svg" alt="Cartoon freshers celebrating">
+    </div>`;
   const body = pass
-    ? `<div class="card">
-        <div class="top"><h1>Fresher's Day 2026</h1><p>ENTRY PASS · SINGLE ENTRY</p></div>
-        <div class="qr">${svg}</div>
-        <h2>${escHtml(pass.name)}</h2>
-        <div class="usn">USN ${escHtml(pass.usn)}</div>
-        <p class="note">Show this QR with your college ID card at the gate.<br>Valid for one entry only. Do not share this pass or its link.</p>
+    ? `<div class="card">${head}
+        <div class="paper">
+          <div class="lbl">NAME</div><div class="name">${escHtml(pass.name)}</div>
+          <div class="two"><div><div class="lbl">USN</div><div class="val">${escHtml(pass.usn)}</div></div>
+          <div><div class="lbl">DATE</div><div class="val">${escHtml(EVENT_DATE)}</div></div></div>
+          <div class="qr">${svg}</div>
+          <p class="note">Single entry · Show this pass with your college ID</p>
+        </div>
       </div>
       <a class="dl" href="${escHtml(pngPath)}" download="Freshers_Day_Pass_${escHtml(pass.usn)}.png">Download QR</a>
-      <p class="tip">Download it or take a screenshot so you can show it even without internet.</p>`
-    : `<div class="card"><div class="top"><h1>Pass not found</h1></div><p class="note">This link isn't a valid Fresher's Day pass. Check that you copied the whole link.</p></div>`;
+      <p class="tip">Download it or take a screenshot so you can show it even without internet. Don't share this link.</p>`
+    : `<div class="card">${head}<div class="paper"><div class="name">Pass not found</div><p class="note" style="text-align:left">This link isn't a valid Fresher's Day pass. Check that you copied the whole link.</p></div></div>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Fresher's Day pass</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#991b1b"><link rel="icon" href="/logo.png"><title>Fresher's Day pass</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#efeaff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#18181f;display:flex;flex-direction:column;align-items:center;padding:20px 14px}
-.card{background:#fff;border-radius:18px;max-width:380px;width:100%;overflow:hidden;box-shadow:0 8px 30px #6a3de822;text-align:center;padding-bottom:20px}
-.top{background:#6a3de8;color:#fff;padding:20px 16px}.top h1{margin:0;font-size:28px}.top p{margin:6px 0 0;color:#e6deff;letter-spacing:.04em;font-size:14px}
-.qr{width:78%;margin:22px auto 8px}.qr svg{width:100%;height:auto;display:block}
-h2{margin:8px 16px 0;font-size:24px;overflow-wrap:anywhere}.usn{font-size:19px;margin-top:2px}
-.note{color:#64646f;font-size:14px;margin:16px 18px 0;border-top:1px solid #e5e5ec;padding-top:14px}
-.dl{display:block;max-width:380px;width:100%;margin-top:14px;padding:14px;border-radius:12px;background:#6a3de8;color:#fff;text-align:center;font-weight:600;text-decoration:none;box-sizing:border-box}
-.tip{color:#64646f;font-size:14px;max-width:380px;text-align:center}
+body{margin:0;background:#680211;font:16px/1.5 Inter,system-ui,sans-serif;color:#2f2028;display:flex;flex-direction:column;align-items:center;padding:20px 14px}
+.card{max-width:400px;width:100%;border-radius:22px;overflow:hidden;box-shadow:0 10px 40px #0005}
+.top{background:#991b1b;color:#fff;padding:22px 22px 0}
+.row{display:flex;justify-content:space-between;align-items:center}.logo{height:52px;width:auto}
+.tag{color:#fcd34d;font-size:12px;font-weight:600;letter-spacing:.1em}
+.pre{color:#ffe9e4;font-size:14px;margin-top:12px}
+h1{margin:4px 0 0;font:800 38px/1.02 "Plus Jakarta Sans",Inter,sans-serif}
+.pill{display:inline-block;margin-top:12px;background:#fcd34d;color:#450a0a;border-radius:999px;padding:4px 12px;font:800 13px "Plus Jakarta Sans",sans-serif}
+.scene{display:block;width:calc(100% + 44px);margin:8px -22px 0;height:auto}
+.paper{background:#fff5e4 repeating-linear-gradient(to bottom,transparent 0 27px,#ecd9c6 27px 28px);padding:18px 22px 16px;border-left:3px double #f8a5a5}
+.lbl{font-size:11px;color:#6b5b63;font-weight:600;letter-spacing:.08em}
+.name{font:800 26px/1.15 "Plus Jakarta Sans",Inter,sans-serif;overflow-wrap:anywhere;margin-bottom:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.val{font-size:18px;font-weight:600}
+.qr{width:72%;margin:16px auto 6px;background:#fff;padding:10px;border:2px solid #991b1b;border-radius:16px}.qr svg{width:100%;height:auto;display:block}
+.note{color:#6b5b63;font-size:13px;text-align:center;margin:8px 0 0}
+.dl{display:block;max-width:400px;width:100%;margin-top:14px;padding:14px;border-radius:12px;background:#fcd34d;color:#450a0a;text-align:center;font:800 16px "Plus Jakarta Sans",sans-serif;text-decoration:none;box-sizing:border-box}
+.tip{color:#ffe9e4;font-size:13px;max-width:400px;text-align:center}
 </style></head><body>${body}</body></html>`;
 }
 
@@ -285,6 +316,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && (p === "/" || p === "/index.html")) {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": CSP_APP, ...SECURITY });
       return res.end(INDEX_HTML);
+    }
+    if (req.method === "GET" && STATIC[p]) {
+      res.writeHead(200, { "Content-Type": STATIC[p][0], "Cache-Control": "public, max-age=86400", ...SECURITY });
+      return res.end(STATIC[p][1]);
     }
     if (req.method === "GET" && p === "/jsqr.js") {
       res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=86400", ...SECURITY });

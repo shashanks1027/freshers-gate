@@ -3,15 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#00463c">
+<meta name="theme-color" content="#991b1b">
+<link rel="icon" href="/logo.png">
 <title>Fresher's Day gate</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--amber:#f2b33d;--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#10201c,#e9f2ee);--mut:light-dark(#5b6b66,#9fb1aa);--line:light-dark(#dfe7e4,#26332f);--card:light-dark(#f4f8f6,#17221e)}
+:root{color-scheme:light dark;--g:#991b1b;--lime:#fcd34d;--coral:#f87171;--amber:#f2b33d;--bg:light-dark(#fff5e4,#1c1216);--ink:light-dark(#2f2028,#fdf2e9);--mut:light-dark(#6b5b63,#c9b3ba);--line:light-dark(#ead9cf,#3a2a30);--card:light-dark(#fffaf1,#2a1c21)}
+@media (prefers-color-scheme: light){main,#login{background-image:repeating-linear-gradient(to bottom,transparent 0 45px,#ecd9c6 45px 47px)}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,.big{font-family:"Inter Tight",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+h1,h2,.big{font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
 button,input{font:inherit;font-size:16px}
 button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--coral);outline-offset:2px}
 .wrap{max-width:760px;margin:0 auto;padding:0 16px}
@@ -19,21 +21,25 @@ button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid va
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 header{background:var(--g);color:#fff;padding:20px 0 24px}
+.brand{display:flex;align-items:center;gap:16px}.brand img{height:64px;width:auto;flex:none}
+.sub{color:#ffe9e4;margin-top:6px}
+.pill{display:inline-block;margin-top:10px;background:var(--lime);color:#450a0a;border-radius:999px;padding:4px 14px;font:800 15px "Plus Jakarta Sans",sans-serif}
+.scene{display:block;width:100%;max-width:640px;margin:28px auto 0;border-radius:18px;background:var(--g)}
 header h1{font-size:clamp(28px,6vw,42px)}
 .top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
 .count{text-align:right}
-.count b{display:block;font:800 clamp(32px,7vw,50px)/1 "Inter Tight",sans-serif;color:var(--lime)}
-.count span{color:#cfe3dc;font-size:14px}
+.count b{display:block;font:800 clamp(32px,7vw,50px)/1 "Plus Jakarta Sans",sans-serif;color:var(--lime)}
+.count span{color:#ffe9e4;font-size:14px}
 .bar{height:8px;background:#ffffff26;border-radius:4px;margin-top:14px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--lime);transition:width .4s}
-#status{color:#cfe3dc;font-size:14px;margin-top:8px}
+#status{color:#ffe9e4;font-size:14px;margin-top:8px}
 
 #login{padding:40px 0}
 #login form{max-width:360px;margin:0 auto;display:grid;gap:12px}
 #login input{padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;letter-spacing:.2em;text-align:center}
 #loginErr{color:var(--coral);min-height:1.5em;text-align:center}
 
-.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:64px;border-radius:14px;background:var(--g);color:#fff;font:700 20px "Inter Tight",sans-serif;cursor:pointer;border:0}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:64px;border-radius:14px;background:var(--g);color:#fff;font:700 20px "Plus Jakarta Sans",sans-serif;cursor:pointer;border:0}
 .btn.alt{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:17px;min-height:52px}
 .btn input{position:absolute;width:1px;height:1px;opacity:0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
@@ -52,7 +58,7 @@ header h1{font-size:clamp(28px,6vw,42px)}
 #verdict.bad{background:var(--coral);color:#2b0700}
 #verdict.done{background:var(--g);color:#fff}
 #verdict .big{font-size:clamp(30px,7vw,44px)}
-#verdict .who{font:700 26px/1.2 "Inter Tight",sans-serif;margin-top:14px}
+#verdict .who{font:700 26px/1.2 "Plus Jakarta Sans",sans-serif;margin-top:14px}
 #verdict .usn{font-size:18px;opacity:.9}
 #verdict .note{margin-top:10px;font-size:15px}
 .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
@@ -91,7 +97,7 @@ footer button{background:none;border:0;color:var(--mut);text-decoration:underlin
 <header>
   <div class="wrap">
     <div class="top">
-      <div><h1>Fresher's Day gate</h1><div style="color:#cfe3dc;margin-top:6px">Scan a pass. Check the college ID. Admit.</div></div>
+      <div class="brand"><img src="/logo.png" alt="NIAT logo"><div><h1>Fresher's Day 2026</h1><div class="sub">Gate scanner · Scan a pass. Check the college ID. Admit.</div></div></div>
       <div class="count" id="countBox" hidden><b id="inside">–</b><span id="ofTotal"></span></div>
     </div>
     <div class="bar" id="barBox" hidden><i id="fill"></i></div>
@@ -106,6 +112,8 @@ footer button{background:none;border:0;color:var(--mut);text-decoration:underlin
     <button class="btn" type="submit">Unlock scanner</button>
     <div id="loginErr" role="alert"></div>
   </form>
+  <div style="text-align:center"><span class="pill">Books down, party up!</span></div>
+  <img class="scene" src="/scene.svg" alt="Cartoon freshers celebrating">
 </section>
 
 <main id="app" hidden>
