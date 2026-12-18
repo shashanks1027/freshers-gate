@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#991b1b">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/logo.png">
+<title>Send passes · Fresher's Day</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--g:#991b1b;--lime:#fcd34d;--coral:#f87171;--wa:#1f9d55;--bg:light-dark(#fff5e4,#1c1216);--ink:light-dark(#2f2028,#fdf2e9);--mut:light-dark(#6b5b63,#c9b3ba);--line:light-dark(#ead9cf,#3a2a30);--card:light-dark(#fffaf1,#2a1c21)}
+@media (prefers-color-scheme: light){main,#login{background-image:repeating-linear-gradient(to bottom,transparent 0 45px,#ecd9c6 45px 47px)}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif;line-height:1.1;margin:0}
+button,input{font:inherit;font-size:16px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--g);color:#fff;padding:20px 0 22px}
+.brand{display:flex;align-items:center;gap:16px}.brand img{height:58px;width:auto;flex:none}
+header h1{font-size:clamp(26px,5.5vw,38px)}
+.sub{color:#ffe9e4;margin-top:4px}
+.top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+.count{text-align:right}
+.count b{display:block;font:800 clamp(32px,7vw,48px)/1 "Plus Jakarta Sans",sans-serif;color:var(--lime)}
+.count span{color:#ffe9e4;font-size:14px}
+.bar{height:8px;background:#ffffff26;border-radius:4px;margin-top:14px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--lime);transition:width .4s}
+.nav{margin-top:10px;font-size:14px}.nav a{color:#ffe9e4}
+
+#login{padding:40px 0}
+#login form{max-width:360px;margin:0 auto;display:grid;gap:12px}
+#login input{padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;letter-spacing:.2em;text-align:center}
+#loginErr{color:var(--coral);min-height:1.5em;text-align:center}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:60px;border-radius:14px;background:var(--g);color:#fff;font:700 19px "Plus Jakarta Sans",sans-serif;cursor:pointer;border:0;text-decoration:none}
+
+.mode{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 0;color:var(--mut);font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;color:var(--ink);padding:8px 16px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--g);color:#fff}
+
+#next{margin-top:16px;background:var(--card);border:2px solid var(--g);border-radius:20px;padding:20px}
+#next .lbl{font-size:13px;letter-spacing:.08em;font-weight:600;color:var(--mut)}
+#next .who{font:800 clamp(24px,6vw,34px)/1.15 "Plus Jakarta Sans",sans-serif;margin-top:4px;overflow-wrap:anywhere}
+#next .meta{color:var(--mut);margin-top:4px}
+.send{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:68px;margin-top:16px;border-radius:16px;border:0;background:var(--wa);color:#fff;font:800 21px "Plus Jakarta Sans",sans-serif;cursor:pointer}
+.send:hover{filter:brightness(1.07)}
+.send svg{flex:none}
+.skip{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;margin-top:10px;padding:4px}
+.done-all{text-align:center;padding:10px 0}
+.done-all b{display:block;font:800 26px "Plus Jakarta Sans",sans-serif;color:var(--wa)}
+
+#banner{margin-top:16px;padding:14px 16px;border-radius:14px;background:light-dark(#fff1c9,#3a2e10);border:1px solid var(--lime)}
+.list{padding-top:24px;padding-bottom:40px}
+.lhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.lhead h2{font-size:22px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{min-height:42px;padding:0 14px;border-radius:21px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
+#q{width:100%;margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.item{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.item .n{flex:1}
+.item .n b{display:block;overflow-wrap:anywhere}
+.item .n span{color:var(--mut);font-size:14px}
+.item button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap}
+.item button.go{background:var(--wa);color:#fff;border-color:var(--wa);font-weight:600}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.tag.no{background:var(--coral);color:#2b0700}
+.tag.new{background:var(--lime);color:#450a0a}
+.tag.ok{background:var(--wa);color:#fff}
+.empty{color:var(--mut);padding:16px 0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#2f2028;color:#fff;padding:12px 16px;border-radius:12px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 30px #0005;max-width:calc(100% - 32px);z-index:9}
+#toast button{background:none;border:0;color:var(--lime);font-weight:700;cursor:pointer;text-decoration:underline}
+footer{color:var(--mut);font-size:14px;padding:0 0 30px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><img src="/logo.png" alt="NIAT logo"><div><h1>Send passes</h1><div class="sub">Fresher's Day 2026 · one tap per person</div></div></div>
+      <div class="count" id="countBox" hidden><b id="left">–</b><span id="leftTxt"></span></div>
+    </div>
+    <div class="bar" id="barBox" hidden><i id="fill"></i></div>
+    <div class="nav"><a href="/">← Gate scanner</a></div>
+  </div>
+</header>
+
+<section id="login" class="wrap" hidden>
+  <form id="loginForm">
+    <h2 style="font-size:26px;text-align:center">Volunteer login</h2>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Gate PIN" aria-label="Gate PIN" required>
+    <button class="btn" type="submit">Unlock</button>
+    <div id="loginErr" role="alert"></div>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <div class="wrap">
+    <div class="mode">Open WhatsApp in:
+      <span class="seg" role="group" aria-label="Open WhatsApp in">
+        <button data-mode="app" aria-pressed="false">WhatsApp app</button>
+        <button data-mode="web" aria-pressed="false">WhatsApp Web</button>
+      </span>
+    </div>
+    <div id="banner" hidden></div>
+    <div id="next" aria-live="polite"></div>
+  </div>
+
+  <section class="list wrap">
+    <div class="lhead">
+      <h2>Everyone</h2>
+      <div class="tabs">
+        <button data-t="todo" aria-pressed="true">To send</button>
+        <button data-t="sent" aria-pressed="false">Sent</button>
+        <button data-t="all" aria-pressed="false">All</button>
+      </div>
+    </div>
+    <input id="q" type="search" placeholder="Search name, USN or number" autocomplete="off">
+    <div id="rows"><div class="empty">Loading…</div></div>
+  </section>
+  <footer class="wrap">Marking happens when you press Send. If a message didn't go, use Undo or the Sent tab. The sheet's Sent? column updates by itself within 5 minutes.</footer>
+</main>
+<div id="toast" hidden role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when = t => new Date(t).toLocaleString([], {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"});
+const WA = `<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3z"/></svg>`;
+let people = [], tab = "todo", poll = null, toastTimer = null, skipped = new Set();
+let mode = null;
+try { mode = localStorage.getItem("waMode"); } catch(e){}
+if(mode !== "app" && mode !== "web") mode = matchMedia("(pointer: coarse)").matches ? "app" : "web";
+
+async function api(path, body){
+  const r = await fetch(path, {method: body ? "POST" : "GET", headers: body ? {"Content-Type":"application/json"} : {}, body: body ? JSON.stringify(body) : undefined, credentials:"same-origin"});
+  if(r.status === 401 && path !== "/api/login"){ showLogin(); throw new Error("login"); }
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.error || "Request failed");
+  return j;
+}
+function showLogin(){ clearInterval(poll); $("app").hidden = true; $("login").hidden = false; $("countBox").hidden = $("barBox").hidden = true; $("pin").focus(); }
+async function showApp(){ $("login").hidden = true; $("app").hidden = false; $("countBox").hidden = $("barBox").hidden = false; await load(); clearInterval(poll); poll = setInterval(load, 15000); }
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("loginErr").textContent = "";
+  try { await api("/api/login", {pin: $("pin").value}); $("pin").value = ""; showApp(); }
+  catch(err){ $("loginErr").textContent = err.message || "Couldn't log in."; }
+});
+
+function setMode(m){
+  mode = m; try { localStorage.setItem("waMode", m); } catch(e){}
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+}
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+setMode(mode);
+
+async function load(){
+  try{
+    const d = await api("/api/sendlist");
+    people = d.people;
+    $("banner").hidden = d.ready;
+    if(!d.ready) $("banner").textContent = "Waiting for the sheet to send the phone numbers. This happens every 5 minutes, so the list will fill in shortly.";
+    render();
+  }catch(e){ if(e.message !== "login"){ $("banner").hidden = false; $("banner").textContent = "Can't reach the server. Retrying…"; } }
+}
+
+const sendable = p => p.phone && p.text;
+// Pending first by registration time; people who said they're not coming go last.
+const order = (a, b) => (!!sendable(b) - !!sendable(a)) || (a.attending === b.attending ? 0 : a.attending ? -1 : 1) || (a.regAt - b.regAt) || a.name.localeCompare(b.name);
+
+function waUrl(p){
+  const q = `phone=${p.phone}&text=${encodeURIComponent(p.text)}`;
+  return mode === "app" ? `whatsapp://send?${q}` : `https://web.whatsapp.com/send?${q}`;
+}
+const isNew = p => p.regAt && p.regAt > Date.now() - 24 * 3600e3 && !p.sent;
+
+function render(){
+  const todo = people.filter(p => !p.sent).sort(order);
+  const sent = people.filter(p => p.sent).length;
+  $("left").textContent = todo.length;
+  $("leftTxt").textContent = `to send · ${sent} of ${people.length} sent`;
+  $("fill").style.width = people.length ? (sent / people.length * 100) + "%" : "0";
+
+  const next = todo.find(p => sendable(p) && !skipped.has(p.usn)) || todo.find(p => sendable(p));
+  if(!todo.length){
+    $("next").innerHTML = `<div class="done-all"><b>All passes sent!</b>New registrations will show up here by themselves.</div>`;
+  } else if(!next){
+    $("next").innerHTML = `<div class="lbl">NEXT UP</div><div class="meta">Waiting for phone numbers from the sheet…</div>`;
+  } else {
+    $("next").innerHTML = `<div class="lbl">NEXT UP · ${todo.length} LEFT</div>
+      <div class="who">${esc(next.name)}${next.attending ? "" : ` <span class="tag no">Said not coming</span>`}${isNew(next) ? ` <span class="tag new">New</span>` : ""}</div>
+      <div class="meta">${esc(next.usn)} · +${esc(next.phone.slice(0,2))} ${esc(next.phone.slice(2))}</div>
+      <button class="send" data-send="${esc(next.usn)}">${WA}<span>Send on WhatsApp</span></button>
+      <button class="skip" data-skip="${esc(next.usn)}">Skip for now</button>`;
+  }
+
+  const q = $("q").value.trim().toLowerCase();
+  const list = people.filter(p => tab === "all" || (tab === "sent") === p.sent)
+    .filter(p => !q || p.name.toLowerCase().includes(q) || p.usn.toLowerCase().includes(q) || p.phone.includes(q.replace(/\D/g, "") || "\u0000"))
+    .sort(tab === "sent" ? (a, b) => new Date(b.sentAt) - new Date(a.sentAt) : order);
+  $("rows").innerHTML = list.length ? list.map(p => `<div class="item"><div class="n"><b>${esc(p.name)}${p.attending ? "" : ` <span class="tag no">Said no</span>`}${isNew(p) ? ` <span class="tag new">New</span>` : ""}</b>
+      <span>${esc(p.usn)} · ${p.phone ? "+" + esc(p.phone) : "<b>no valid number in the sheet</b>"}${p.sent ? ` · sent ${esc(when(p.sentAt))}${p.by === "sheet" ? " (ticked in sheet)" : ""}` : ""}</span></div>` +
+      (p.sent ? `<span class="tag ok">Sent</span><button data-unsend="${esc(p.usn)}">Undo</button>`
+              : (sendable(p) ? `<button class="go" data-send="${esc(p.usn)}">Send</button>` : `<button data-mark="${esc(p.usn)}">Mark sent</button>`)) + `</div>`).join("")
+    : `<div class="empty">${tab === "todo" && !q ? "Everyone has been sent their pass." : "No one matches."}</div>`;
+}
+
+let waWin = null;
+async function mark(usn, sent){
+  const p = people.find(x => x.usn === usn); if(!p) return;
+  p.sent = sent; p.sentAt = sent ? new Date().toISOString() : null; p.by = "send page"; render();
+  try { await api("/api/sent", {usn, sent, by: mode === "app" ? "send page (app)" : "send page (web)"}); }
+  catch(e){ if(e.message !== "login"){ p.sent = !sent; render(); toast(`Couldn't save for ${p.name}: no connection. Try again.`); } }
+}
+function send(usn){
+  const p = people.find(x => x.usn === usn); if(!p || !sendable(p)) return;
+  const url = waUrl(p);
+  // Reuse one WhatsApp Web tab instead of opening a new one per person.
+  if(mode === "web"){ waWin = window.open(url, "fd26-whatsapp"); if(waWin) try { waWin.focus(); } catch(e){} }
+  else location.href = url;
+  skipped.delete(usn);
+  mark(usn, true);
+  toast(`Opened WhatsApp for ${p.name}. Press Send there.`, usn);
+}
+function toast(msg, undoUsn){
+  clearTimeout(toastTimer);
+  $("toast").innerHTML = esc(msg) + (undoUsn ? ` <button data-unsend="${esc(undoUsn)}">Undo</button>` : "");
+  $("toast").hidden = false; toastTimer = setTimeout(() => $("toast").hidden = true, 7000);
+}
+
+document.addEventListener("click", e => {
+  const s = e.target.closest("[data-send]"), u = e.target.closest("[data-unsend]"), k = e.target.closest("[data-skip]"), m = e.target.closest("[data-mark]");
+  if(s) send(s.dataset.send);
+  if(u){ mark(u.dataset.unsend, false); $("toast").hidden = true; }
+  if(k){ skipped.add(k.dataset.skip); render(); }
+  if(m) mark(m.dataset.mark, true);
+});
+document.querySelectorAll("[data-t]").forEach(b => b.onclick = () => {
+  tab = b.dataset.t; document.querySelectorAll("[data-t]").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+});
+$("q").addEventListener("input", render);
+
+api("/api/sendlist").then(() => showApp()).catch(() => showLogin());
+}
+</script>
+</body>
+</html>

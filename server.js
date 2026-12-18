@@ -32,6 +32,30 @@ const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 // ---- passes (cached in memory, stored in Postgres) ----------------------
 let byHash = new Map();
 let byUsn = new Map();
+// For the Send passes page. Phone numbers and pass links are held in memory only (never in the
+// database); the sheet sends them with every sync, at most 5 minutes apart.
+let contacts = new Map(); // usn -> { token, phone, regAt }
+// Who has been sent their pass on WhatsApp: usn -> { sent, at, by }. Stored in the database.
+const sends = new Map();
+async function setSent(usn, sent, by) {
+  const rec = { sent: !!sent, at: new Date(), by: String(by || "").slice(0, 40) };
+  if (pool) await pool.query(
+    "INSERT INTO sends (usn, sent, at, by) VALUES ($1, $2, now(), $3) ON CONFLICT (usn) DO UPDATE SET sent = $2, at = now(), by = $3",
+    [usn, rec.sent, rec.by]);
+  sends.set(usn, rec);
+  return rec;
+}
+function cleanPhone(v) {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? "91" + d : "";
+}
+function waText(pass, link) {
+  return `Hi ${pass.name}! \u{1F389}\n\nYour entry pass for *NIAT Fresher's Day 2026* is ready \u2728\n\u{1F4C5} *Date:* ${EVENT_DATE}\n\n` +
+    `\u{1F39F}\uFE0F *Open your pass:* ${link}\n\n\u{1FAAA} Show the QR code at the gate along with your college ID. ` +
+    `It works for one entry only, so please don't share this link.\n\nSee you there! \u{1F973}`;
+}
 // Same tidying as the printed passes: names typed in all caps or all lowercase get title case.
 function tidyName(n) {
   n = String(n).replace(/\s+/g, " ").trim();
@@ -90,6 +114,13 @@ async function init() {
     attending BOOLEAN NOT NULL DEFAULT true,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS sends (
+    usn TEXT PRIMARY KEY,
+    sent BOOLEAN NOT NULL,
+    at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    by TEXT NOT NULL DEFAULT ''
+  )`);
+  for (const r of (await pool.query("SELECT usn, sent, at, by FROM sends")).rows) sends.set(r.usn, { sent: r.sent, at: r.at, by: r.by });
   const n = (await pool.query("SELECT count(*)::int AS n FROM passes")).rows[0].n;
   if (n === 0) {
     const seed = seedFromEnv();
@@ -240,6 +271,10 @@ const CSP_APP = ["default-src 'self'", `script-src 'self' ${inlineHashes}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com",
   "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
   "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'"].join("; ");
+const SEND_HTML = fs.readFileSync(path.join(__dirname, "public", "send.html"), "utf8");
+const sendHashes = [...SEND_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map((m) => `'sha256-${crypto.createHash("sha256").update(m[1]).digest("base64")}'`).join(" ");
+const CSP_SEND = CSP_APP.replace(`script-src 'self' ${inlineHashes}`, `script-src 'self' ${sendHashes}`);
 const CSP_PASS = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const JSQR = fs.readFileSync(require.resolve("jsqr/dist/jsQR.js"));
 const STATIC = {
@@ -330,6 +365,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": CSP_APP, ...SECURITY });
       return res.end(INDEX_HTML);
     }
+    if (req.method === "GET" && (p === "/send" || p === "/send.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": CSP_SEND, ...SECURITY, "Cross-Origin-Opener-Policy": "same-origin-allow-popups" });
+      return res.end(SEND_HTML);
+    }
     if (req.method === "GET" && STATIC[p]) {
       res.writeHead(200, { "Content-Type": STATIC[p][0], "Cache-Control": "public, max-age=86400", ...SECURITY });
       return res.end(STATIC[p][1]);
@@ -402,12 +441,19 @@ const server = http.createServer(async (req, res) => {
       const list = Array.isArray(body.passes) ? body.passes : [];
       const clean = [];
       const seen = new Set();
+      const nextContacts = new Map();
       for (const x of list) {
         const hash = String(x.hash || "").toLowerCase();
         const usn = String(x.usn || "").toUpperCase();
         if (!/^[0-9a-f]{64}$/.test(hash) || !/^[A-Z0-9]{1,20}$/.test(usn) || seen.has(hash)) continue;
         seen.add(hash);
         clean.push({ hash, usn, name: String(x.name || "").trim().slice(0, 100) || usn, attending: x.attending !== false });
+        // Optional extras for the Send page: only kept if the code really belongs to this pass.
+        const code = String(x.code || "").trim(), m = code.match(CODE_RE);
+        if (m && m[1].toUpperCase() === usn && sha256(code) === hash) {
+          const regAt = Date.parse(x.regAt);
+          nextContacts.set(usn, { token: m[2], phone: cleanPhone(x.phone), regAt: Number.isFinite(regAt) ? regAt : 0 });
+        }
       }
       if (!clean.length) return send(res, 400, { error: "No valid passes in the request." });
       if (byHash.size >= 10 && clean.length < byHash.size * 0.5 && url.searchParams.get("force") !== "1") {
@@ -415,8 +461,16 @@ const server = http.createServer(async (req, res) => {
         return send(res, 409, { error: `Refusing to drop from ${byHash.size} to ${clean.length} passes. Add ?force=1 if this is intended.` });
       }
       await savePasses(clean);
-      console.log(`Sync: ${clean.length} passes (${clean.filter((x) => !x.attending).length} not attending)`);
-      return send(res, 200, { ok: true, passes: clean.length });
+      if (nextContacts.size) contacts = nextContacts;
+      // Rows ticked by hand in the sheet count as sent, unless someone has already set them on the Send page.
+      for (const u of Array.isArray(body.sheetSent) ? body.sheetSent : []) {
+        const usn = String(u || "").toUpperCase();
+        if (byUsn.has(usn) && !sends.has(usn)) await setSent(usn, true, "sheet");
+      }
+      console.log(`Sync: ${clean.length} passes (${clean.filter((x) => !x.attending).length} not attending), ${nextContacts.size} contacts`);
+      const sent = {};
+      for (const [usn, r] of sends) sent[usn] = r.sent;
+      return send(res, 200, { ok: true, passes: clean.length, contacts: nextContacts.size, sent });
     }
 
     if (req.method === "POST" && p === "/api/login") {
@@ -436,6 +490,25 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/api/")) {
       if (!validSession(cookie(req, "gate"))) return send(res, 401, { error: "login" });
 
+      if (req.method === "GET" && p === "/api/sendlist") {
+        const host = req.headers["x-forwarded-host"] || req.headers.host;
+        const people = [];
+        for (const pass of byUsn.values()) {
+          const c = contacts.get(pass.usn), s = sends.get(pass.usn);
+          const link = c ? `https://${host}/p/${pass.usn}.${c.token}` : "";
+          people.push({ usn: pass.usn, name: pass.name, attending: pass.attending, phone: c ? c.phone : "", regAt: c ? c.regAt : 0,
+            text: link ? waText(pass, link) : "", sent: !!(s && s.sent), sentAt: s && s.sent ? s.at : null, by: s ? s.by : "" });
+        }
+        return send(res, 200, { ready: contacts.size > 0, people });
+      }
+      if (req.method === "POST" && p === "/api/sent") {
+        const { usn, sent, by } = await readJson(req);
+        const u = String(usn || "").toUpperCase();
+        if (!byUsn.has(u)) return send(res, 404, { error: "Unknown USN." });
+        const rec = await setSent(u, sent !== false, clean(by) || "send page");
+        console.log(`Marked ${u} ${rec.sent ? "sent" : "not sent"} (${rec.by})`);
+        return send(res, 200, { ok: true, sent: rec.sent, at: rec.at });
+      }
       if (req.method === "GET" && p === "/api/state") {
         return send(res, 200, { passes: [...byUsn.values()], checkins: await listCheckins() });
       }
