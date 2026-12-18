@@ -152,8 +152,10 @@ async function undo(usn) {
 }
 
 // ---- sessions ---------------------------------------------------------------
+// The PIN is part of the signing key, so changing GATE_PIN logs every phone out.
+const SIGN_KEY = crypto.createHash("sha256").update(SECRET + "\u0000" + PIN).digest();
 function sign(v) {
-  return crypto.createHmac("sha256", SECRET).update(v).digest("base64url");
+  return crypto.createHmac("sha256", SIGN_KEY).update(v).digest("base64url");
 }
 function makeSession() {
   const exp = Date.now() + SESSION_HOURS * 3600e3;
@@ -179,13 +181,31 @@ function pinOk(pin) {
   return PIN.length > 0 && crypto.timingSafeEqual(a, b);
 }
 
-// Login rate limit: 8 tries per IP per 10 minutes.
+// Login rate limits. Render's proxy appends the real client address as the LAST
+// X-Forwarded-For entry; anything before it is whatever the client sent, so it is ignored.
+const WINDOW = 10 * 60e3, PER_IP = 8, GLOBAL = 40;
 const tries = new Map();
+let globalFails = [];
+function clientIp(req) {
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",").map((s) => s.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : (req.socket.remoteAddress || "");
+}
+function prune(now) {
+  globalFails = globalFails.filter((x) => now - x < WINDOW);
+  if (tries.size > 5000) for (const [ip, t] of tries) if (!t.some((x) => now - x < WINDOW)) tries.delete(ip);
+}
 function limited(ip) {
   const now = Date.now();
-  const t = (tries.get(ip) || []).filter((x) => now - x < 10 * 60e3);
+  prune(now);
+  const t = (tries.get(ip) || []).filter((x) => now - x < WINDOW);
   tries.set(ip, t);
-  return t.length >= 8;
+  // Global cap: even an attacker spread over many addresses gets at most 40 guesses per 10 minutes.
+  return t.length >= PER_IP || globalFails.length >= GLOBAL;
+}
+function recordFail(ip) {
+  const now = Date.now();
+  (tries.get(ip) || tries.set(ip, []).get(ip)).push(now);
+  globalFails.push(now);
 }
 
 // ---- http -----------------------------------------------------------------
@@ -194,8 +214,20 @@ const SECURITY = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
-  "Permissions-Policy": "camera=(self)",
+  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Cross-Origin-Opener-Policy": "same-origin",
 };
+// Scanner page CSP: only this server's scripts plus the page's own inline script (by hash).
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
+const inlineHashes = [...INDEX_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map((m) => `'sha256-${crypto.createHash("sha256").update(m[1]).digest("base64")}'`).join(" ");
+const CSP_APP = ["default-src 'self'", `script-src 'self' ${inlineHashes}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com",
+  "img-src 'self' data: blob:", "media-src 'self' blob:", "connect-src 'self'",
+  "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'"].join("; ");
+const CSP_PASS = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const JSQR = fs.readFileSync(require.resolve("jsqr/dist/jsQR.js"));
 
 function send(res, code, obj, extra = {}) {
   res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store", ...SECURITY, ...extra });
@@ -203,9 +235,12 @@ function send(res, code, obj, extra = {}) {
 }
 function readJson(req, max = 10000) {
   return new Promise((resolve) => {
-    let d = "";
-    req.on("data", (c) => { d += c; if (d.length > max) req.destroy(); });
-    req.on("end", () => { try { resolve(JSON.parse(d || "{}")); } catch { resolve({}); } });
+    let d = "", done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    req.on("data", (c) => { d += c; if (d.length > max) { finish({}); req.destroy(); } });
+    req.on("end", () => { try { finish(JSON.parse(d || "{}")); } catch { finish({}); } });
+    req.on("close", () => finish({}));
+    req.on("error", () => finish({}));
   });
 }
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -243,8 +278,18 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
   try {
     if (req.method === "GET" && (p === "/" || p === "/index.html")) {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", ...SECURITY });
-      return fs.createReadStream(INDEX).pipe(res);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache", "Content-Security-Policy": CSP_APP, ...SECURITY });
+      return res.end(INDEX_HTML);
+    }
+    if (req.method === "GET" && p === "/jsqr.js") {
+      res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=86400", ...SECURITY });
+      return res.end(JSQR);
+    }
+
+    // Reject cross-site POSTs to the scanner API (the sheet script sends no Origin header).
+    if (req.method === "POST" && p.startsWith("/api/") && p !== "/api/sync" && req.headers.origin) {
+      const host = req.headers["x-forwarded-host"] || req.headers.host;
+      if (req.headers.origin !== `https://${host}` && req.headers.origin !== `http://${host}`) return send(res, 403, { error: "Bad origin." });
     }
     if (p === "/healthz") return send(res, 200, { ok: true });
 
@@ -271,11 +316,11 @@ const server = http.createServer(async (req, res) => {
       const code = m ? `FD26|${m[1]}|${m[2]}` : "";
       const pass = code && byHash.get(sha256(code));
       if (!pass) {
-        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", ...SECURITY });
+        res.writeHead(404, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": CSP_PASS, ...SECURITY });
         return res.end(passPage(null));
       }
       const svg = await QRCode.toString(code, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", ...SECURITY });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "Content-Security-Policy": CSP_PASS, ...SECURITY });
       return res.end(passPage(pass, svg, `/qr/${m[1]}.${m[2]}.png`));
     }
 
@@ -296,16 +341,21 @@ const server = http.createServer(async (req, res) => {
         clean.push({ hash, usn, name: String(x.name || "").trim().slice(0, 100) || usn, attending: x.attending !== false });
       }
       if (!clean.length) return send(res, 400, { error: "No valid passes in the request." });
+      if (byHash.size >= 10 && clean.length < byHash.size * 0.5 && url.searchParams.get("force") !== "1") {
+        console.warn(`Sync refused: would drop from ${byHash.size} to ${clean.length} passes`);
+        return send(res, 409, { error: `Refusing to drop from ${byHash.size} to ${clean.length} passes. Add ?force=1 if this is intended.` });
+      }
       await savePasses(clean);
       console.log(`Sync: ${clean.length} passes (${clean.filter((x) => !x.attending).length} not attending)`);
       return send(res, 200, { ok: true, passes: clean.length });
     }
 
     if (req.method === "POST" && p === "/api/login") {
-      const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
-      if (limited(ip)) return send(res, 429, { error: "Too many tries. Wait 10 minutes." });
+      const ip = clientIp(req);
+      if (limited(ip)) { console.warn(`Login blocked (rate limit) from ${ip}`); return send(res, 429, { error: "Too many tries. Wait 10 minutes." }); }
       const { pin } = await readJson(req);
-      if (!pinOk(pin)) { tries.get(ip).push(Date.now()); return send(res, 401, { error: "Wrong PIN." }); }
+      if (!pinOk(pin)) { recordFail(ip); console.warn(`Wrong PIN from ${ip}`); return send(res, 401, { error: "Wrong PIN." }); }
+      console.log(`Login from ${ip}`);
       return send(res, 200, { ok: true }, {
         "Set-Cookie": `gate=${makeSession()}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_HOURS * 3600}`,
       });
@@ -325,7 +375,7 @@ const server = http.createServer(async (req, res) => {
         const text = String(code || "").trim();
         if (!CODE_RE.test(text)) return send(res, 200, { result: "invalid" });
         const pass = byHash.get(sha256(text));
-        if (!pass) return send(res, 200, { result: "fake" });
+        if (!pass) { console.warn(`Fake pass scanned: ${text.split("|")[1]} (${clientIp(req)})`); return send(res, 200, { result: "fake" }); }
         const c = await getCheckin(pass.usn);
         return send(res, 200, { result: c ? "used" : "valid", pass, checkin: c });
       }
@@ -335,11 +385,13 @@ const server = http.createServer(async (req, res) => {
         if (!pass) return send(res, 404, { error: "Unknown USN." });
         const method = b.method === "manual" ? "manual" : "qr";
         const r = await admit(pass, method, clean(b.gate));
+        console.log(`${r.ok ? "Admitted" : "Re-scan of used pass"}: ${pass.usn} (${method}, gate "${clean(b.gate)}", ${clientIp(req)})`);
         return send(res, 200, { result: r.ok ? "admitted" : "used", pass, checkin: r.checkin });
       }
       if (req.method === "POST" && p === "/api/undo") {
         const b = await readJson(req);
         await undo(String(b.usn || ""));
+        console.log(`Check-in undone: ${String(b.usn || "").slice(0, 20)} (${clientIp(req)})`);
         return send(res, 200, { ok: true });
       }
     }
