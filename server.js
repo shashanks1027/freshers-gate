@@ -181,14 +181,19 @@ function pinOk(pin) {
   return PIN.length > 0 && crypto.timingSafeEqual(a, b);
 }
 
-// Login rate limits. Render's proxy appends the real client address as the LAST
-// X-Forwarded-For entry; anything before it is whatever the client sent, so it is ignored.
+// Login rate limits. On Render, requests arrive via Cloudflare, which always sets
+// CF-Connecting-IP to the real visitor address (a value sent by the client is overwritten).
+// X-Forwarded-For looks like "<visitor>, <cloudflare>, <render>": anything before those last
+// entries is whatever the client sent, so it is never trusted on its own.
 const WINDOW = 10 * 60e3, PER_IP = 8, GLOBAL = 40;
 const tries = new Map();
 let globalFails = [];
 function clientIp(req) {
+  const cf = String(req.headers["cf-connecting-ip"] || "").trim();
+  if (cf) return cf;
   const xff = String(req.headers["x-forwarded-for"] || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return xff.length ? xff[xff.length - 1] : (req.socket.remoteAddress || "");
+  if (xff.length >= 3) return xff[xff.length - 3];
+  return req.socket.remoteAddress || "";
 }
 function prune(now) {
   globalFails = globalFails.filter((x) => now - x < WINDOW);
@@ -292,11 +297,6 @@ const server = http.createServer(async (req, res) => {
       if (req.headers.origin !== `https://${host}` && req.headers.origin !== `http://${host}`) return send(res, 403, { error: "Bad origin." });
     }
     if (p === "/healthz") return send(res, 200, { ok: true });
-    if (p === "/ipdebug-7f3a") { // TEMPORARY: find which header carries the real client address
-      const h = req.headers;
-      console.log("IPDEBUG " + JSON.stringify({ xff: h["x-forwarded-for"], cf: h["cf-connecting-ip"], tci: h["true-client-ip"], xri: h["x-real-ip"], sock: req.socket.remoteAddress }));
-      return send(res, 404, { error: "Not found" });
-    }
 
     // QR image for a pass: /qr/<USN>.<token>.png or .svg, optional ?size=256..2048 (default 1024).
     // Used by the sheet's QR column, the pass page's download button, and design templates.
