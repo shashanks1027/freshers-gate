@@ -292,6 +292,11 @@ const server = http.createServer(async (req, res) => {
       if (req.headers.origin !== `https://${host}` && req.headers.origin !== `http://${host}`) return send(res, 403, { error: "Bad origin." });
     }
     if (p === "/healthz") return send(res, 200, { ok: true });
+    if (p === "/ipdebug-7f3a") { // TEMPORARY: find which header carries the real client address
+      const h = req.headers;
+      console.log("IPDEBUG " + JSON.stringify({ xff: h["x-forwarded-for"], cf: h["cf-connecting-ip"], tci: h["true-client-ip"], xri: h["x-real-ip"], sock: req.socket.remoteAddress }));
+      return send(res, 404, { error: "Not found" });
+    }
 
     // QR image for a pass: /qr/<USN>.<token>.png or .svg, optional ?size=256..2048 (default 1024).
     // Used by the sheet's QR column, the pass page's download button, and design templates.
